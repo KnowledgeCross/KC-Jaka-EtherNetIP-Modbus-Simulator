@@ -1,0 +1,493 @@
+<Window x:Class="JakaEipSimulator.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding WindowTitle}"
+        Width="1240"
+        Height="940"
+        MinWidth="1040"
+        MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource PageBrush}"
+        FontFamily="Yu Gothic UI, Meiryo, Microsoft YaHei UI, Segoe UI"
+        FontSize="13">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolVis"/>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
+
+        <Style x:Key="LangButton" TargetType="Button">
+            <Setter Property="Width" Value="72"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Margin" Value="6,0,0,0"/>
+            <Setter Property="Background" Value="#E7EDF1"/>
+            <Setter Property="Foreground" Value="#243140"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource CardBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="14"/>
+        </Style>
+
+        <!-- DI：可点击。选中时整块变绿，表示这一路已经写入发送缓冲。 -->
+        <DataTemplate x:Key="DiTemplate">
+            <!-- 只从代码写入 IsOn。点击先弹警告，确认后才置位，避免一点击就把电平发给控制柜。 -->
+            <ToggleButton IsChecked="{Binding IsOn, Mode=OneWay}"
+                          IsEnabled="{Binding IsAvailable}"
+                          ToolTip="{Binding ToolTip}"
+                          Margin="3"
+                          Height="34"
+                          Cursor="Hand"
+                          FocusVisualStyle="{x:Null}"
+                          PreviewMouseLeftButtonDown="Di_PreviewMouseLeftButtonDown"
+                          PreviewKeyDown="Di_PreviewKeyDown">
+                <ToggleButton.Template>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Bd" Background="#E7EDF1" BorderBrush="#C9D3DA" BorderThickness="1" CornerRadius="4" Padding="8,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="14"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="Caption" Text="{Binding Label}" VerticalAlignment="Center" Foreground="#243140" FontWeight="SemiBold"/>
+                                <Ellipse x:Name="Lamp" Grid.Column="1" Width="11" Height="11" Fill="#B7C2CA" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1F7A45"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#18663A"/>
+                                <Setter TargetName="Caption" Property="Foreground" Value="White"/>
+                                <Setter TargetName="Lamp" Property="Fill" Value="#D8FFE8"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#7E93A3"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </ToggleButton.Template>
+            </ToggleButton>
+        </DataTemplate>
+
+        <!-- DO：只读灯。控制柜置位后变绿，操作员点不了。 -->
+        <DataTemplate x:Key="DoTemplate">
+            <Border x:Name="Bd" Margin="3" Height="34" Background="#F4F7F8" BorderBrush="#D5DDE3" BorderThickness="1" CornerRadius="4" Padding="8,0" ToolTip="{Binding ToolTip}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="14"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="Caption" Text="{Binding Label}" VerticalAlignment="Center" Foreground="#5E6B76" FontWeight="SemiBold"/>
+                    <Ellipse x:Name="Lamp" Grid.Column="1" Width="11" Height="11" Fill="#C5CED4" VerticalAlignment="Center"/>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsOn}" Value="True">
+                    <Setter TargetName="Bd" Property="Background" Value="#E5F6EC"/>
+                    <Setter TargetName="Bd" Property="BorderBrush" Value="#8FCBAA"/>
+                    <Setter TargetName="Caption" Property="Foreground" Value="#146B38"/>
+                    <Setter TargetName="Lamp" Property="Fill" Value="#1F9D55"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsAvailable}" Value="False">
+                    <Setter TargetName="Bd" Property="Opacity" Value="0.4"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- AI 可输入。AO 只读。编号和整数/浮点分组不随 EDS 改变。 -->
+        <DataTemplate x:Key="AnalogTemplate">
+            <Grid Margin="2" Height="32" ToolTip="{Binding ToolTip}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="36"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#243140"/>
+                <TextBox Grid.Column="1"
+                         Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsReadOnly}"
+                         IsEnabled="{Binding IsAvailable}"
+                         VerticalContentAlignment="Center"
+                         Padding="6,0"
+                         LostFocus="Analog_LostFocus"
+                         PreviewKeyDown="Analog_PreviewKeyDown"/>
+            </Grid>
+        </DataTemplate>
+    </Window.Resources>
+
+    <DockPanel Margin="16">
+        <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,12">
+            <StackPanel>
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="150"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="110"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Style="{StaticResource FieldLabel}" Text="{Binding ProtocolLabel}"/>
+                    <ComboBox Grid.Column="1" Height="30" IsEnabled="{Binding CanEdit}"
+                              ItemsSource="{Binding ProtocolOptions}" SelectedIndex="{Binding ProtocolIndex}"/>
+                    <TextBlock Grid.Column="3" Style="{StaticResource FieldLabel}" Text="{Binding RoleLabel}"
+                               Visibility="{Binding ShowModbus, Converter={StaticResource BoolVis}}"/>
+                    <ComboBox Grid.Column="4" Height="30" IsEnabled="{Binding CanEdit}"
+                              ItemsSource="{Binding RoleOptions}" SelectedIndex="{Binding RoleIndex}"
+                              Visibility="{Binding ShowModbus, Converter={StaticResource BoolVis}}"/>
+                </Grid>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="170"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="70"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="210"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="96"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Style="{StaticResource FieldLabel}" Text="{Binding RobotIpLabel}"
+                               Visibility="{Binding ShowRobotIp, Converter={StaticResource BoolVis}}"/>
+                    <ComboBox Grid.Column="1"
+                              IsEditable="True"
+                              IsEnabled="{Binding CanEdit}"
+                              ItemsSource="{Binding IpPresets}"
+                              Text="{Binding TargetIp, UpdateSourceTrigger=PropertyChanged}"
+                              VerticalAlignment="Center"
+                              Height="30"
+                              Visibility="{Binding ShowRobotIp, Converter={StaticResource BoolVis}}"/>
+
+                    <TextBlock Grid.Column="3" Style="{StaticResource FieldLabel}" Text="{Binding RpiLabel}"
+                               Visibility="{Binding ShowEip, Converter={StaticResource BoolVis}}"/>
+                    <TextBox Grid.Column="4"
+                             IsEnabled="{Binding CanEdit}"
+                             Text="{Binding RpiMs, UpdateSourceTrigger=PropertyChanged}"
+                             VerticalContentAlignment="Center"
+                             Height="30"
+                             Visibility="{Binding ShowEip, Converter={StaticResource BoolVis}}"/>
+
+                    <TextBlock Grid.Column="6" Style="{StaticResource FieldLabel}" Text="{Binding LocalIpLabel}"/>
+                    <ComboBox Grid.Column="7"
+                              IsEnabled="{Binding CanEdit}"
+                              ItemsSource="{Binding LocalIps}"
+                              SelectedItem="{Binding LocalIp}"
+                              VerticalAlignment="Center"
+                              Height="30"/>
+
+                    <Button Grid.Column="9"
+                            Content="{Binding ConnectButtonText}"
+                            Height="30"
+                            Click="Connect_Click"
+                            IsEnabled="{Binding CanToggle}"
+                            Background="#1F4E79"
+                            Foreground="White"
+                            BorderThickness="0"
+                            FontWeight="SemiBold"/>
+                </Grid>
+
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="StatusPill" CornerRadius="10" Padding="10,3" VerticalAlignment="Center">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="#E6EBEF"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding StatusKind}" Value="Busy">
+                                        <Setter Property="Background" Value="#F4E4C4"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding StatusKind}" Value="Wait">
+                                        <Setter Property="Background" Value="#F4E4C4"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding StatusKind}" Value="Live">
+                                        <Setter Property="Background" Value="#D7F0E2"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding StatusKind}" Value="Error">
+                                        <Setter Property="Background" Value="#F8D6D6"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource InkBrush}" FontWeight="SemiBold"/>
+                    </Border>
+                    <CheckBox Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"
+                              IsEnabled="{Binding CanEdit}"
+                              IsChecked="{Binding JoinMulticast}"
+                              Content="{Binding JoinMulticastText}"
+                              ToolTip="{Binding LocalAddresses}"
+                              Visibility="{Binding ShowEip, Converter={StaticResource BoolVis}}"/>
+                    <!-- 两个按钮始终写「中文」「日本語」，当前语言用深色标出来。 -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="中文" Click="UseChinese_Click">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource LangButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsJapanese}" Value="False">
+                                            <Setter Property="Background" Value="#1F4E79"/>
+                                            <Setter Property="Foreground" Value="White"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="日本語" Click="UseJapanese_Click">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource LangButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsJapanese}" Value="True">
+                                            <Setter Property="Background" Value="#1F4E79"/>
+                                            <Setter Property="Foreground" Value="White"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <Grid Margin="0,10,0,0" Visibility="{Binding ShowEip, Converter={StaticResource BoolVis}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="72"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Style="{StaticResource FieldLabel}" Text="{Binding EdsLabel}"/>
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding EdsFileName}" ToolTip="{Binding EdsToolTip}" TextTrimming="CharacterEllipsis"/>
+                    <Button Grid.Column="2" Content="{Binding ChooseEdsText}" Height="28" Click="ChooseEds_Click" IsEnabled="{Binding CanEdit}"/>
+                </Grid>
+
+                <Grid Margin="0,10,0,0" Visibility="{Binding ShowModbus, Converter={StaticResource BoolVis}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="70"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="60"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="70"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Style="{StaticResource FieldLabel}" Text="{Binding PortLabel}"/>
+                    <TextBox Grid.Column="1" Height="30" IsEnabled="{Binding CanEdit}" VerticalContentAlignment="Center"
+                             Text="{Binding ModbusPort, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Grid.Column="3" Style="{StaticResource FieldLabel}" Text="{Binding UnitLabel}"/>
+                    <TextBox Grid.Column="4" Height="30" IsEnabled="{Binding CanEdit}" VerticalContentAlignment="Center"
+                             Text="{Binding UnitId, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Grid.Column="6" Style="{StaticResource FieldLabel}" Text="{Binding RpiLabel}"
+                               Visibility="{Binding ShowPoll, Converter={StaticResource BoolVis}}"/>
+                    <TextBox Grid.Column="7" Height="30" IsEnabled="{Binding CanEdit}" VerticalContentAlignment="Center"
+                             Text="{Binding PollMs, UpdateSourceTrigger=PropertyChanged}"
+                             Visibility="{Binding ShowPoll, Converter={StaticResource BoolVis}}"/>
+                </Grid>
+
+                <TextBlock Margin="0,8,0,0" Text="{Binding ModbusHint}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
+                           Visibility="{Binding ShowModbus, Converter={StaticResource BoolVis}}"/>
+
+                <Grid Margin="0,8,0,0" Visibility="{Binding ShowSlave, Converter={StaticResource BoolVis}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="64"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="64"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="64"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="64"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Style="{StaticResource FieldLabel}" Text="{Binding DiAddressLabel}"/>
+                    <TextBox Grid.Column="1" Height="30" IsEnabled="{Binding CanEdit}" VerticalContentAlignment="Center"
+                             Text="{Binding DiAddress, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Grid.Column="3" Style="{StaticResource FieldLabel}" Text="{Binding DoAddressLabel}"/>
+                    <TextBox Grid.Column="4" Height="30" IsEnabled="{Binding CanEdit}" VerticalContentAlignment="Center"
+                             Text="{Binding DoAddress, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Grid.Column="6" Style="{StaticResource FieldLabel}" Text="{Binding AiAddressLabel}"/>
+                    <TextBox Grid.Column="7" Height="30" IsEnabled="{Binding CanEdit}" VerticalContentAlignment="Center"
+                             Text="{Binding AiAddress, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Grid.Column="9" Style="{StaticResource FieldLabel}" Text="{Binding AoAddressLabel}"/>
+                    <TextBox Grid.Column="10" Height="30" IsEnabled="{Binding CanEdit}" VerticalContentAlignment="Center"
+                             Text="{Binding AoAddress, UpdateSourceTrigger=PropertyChanged}"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Margin="0,12,0,0" Height="168">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding LogTitle}" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6"/>
+                <TextBox x:Name="LogBox"
+                         Text="{Binding LogText, Mode=OneWay}"
+                         IsReadOnly="True"
+                         BorderThickness="0"
+                         Background="Transparent"
+                         TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto"
+                         FontFamily="Consolas, Microsoft YaHei UI"
+                         FontSize="12"/>
+            </DockPanel>
+        </Border>
+
+        <TabControl Margin="0" Background="Transparent" BorderThickness="0">
+            <TabItem Header="{Binding DigitalTab}">
+                <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Style="{StaticResource Card}">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <Button DockPanel.Dock="Right" Content="{Binding ClearAllText}" MinWidth="108" Height="28" Click="ClearDi_Click" Margin="8,0,0,0" Padding="8,0"/>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding DiTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"/>
+                                    <TextBlock Margin="0,2,0,0" Foreground="{StaticResource MutedBrush}">
+                                        <Run Text="{Binding DiOnCount, Mode=OneWay}"/>
+                                        <Run Text="{Binding ChannelOnText, Mode=OneWay}"/>
+                                        <Run Text="    "/>
+                                        <Run Text="{Binding DiHex, Mode=OneWay}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </DockPanel>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl ItemsSource="{Binding DiPoints}" ItemTemplate="{StaticResource DiTemplate}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="8"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" Style="{StaticResource Card}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <TextBlock Text="{Binding DoTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"/>
+                                <TextBlock Margin="0,2,0,0" Foreground="{StaticResource MutedBrush}">
+                                    <Run Text="{Binding DoOnCount, Mode=OneWay}"/>
+                                    <Run Text="{Binding ChannelOnText, Mode=OneWay}"/>
+                                    <Run Text="    "/>
+                                    <Run Text="{Binding DoHex, Mode=OneWay}"/>
+                                </TextBlock>
+                            </StackPanel>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl ItemsSource="{Binding DoPoints}" ItemTemplate="{StaticResource DoTemplate}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="8"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="{Binding AnalogTab}">
+                <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Style="{StaticResource Card}">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <Button DockPanel.Dock="Right" Content="{Binding ClearAnalogText}" MinWidth="108" Height="28" Click="ClearAnalog_Click" Margin="8,0,0,0" Padding="8,0"/>
+                                <TextBlock Text="{Binding AiTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding IntGroup}" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4"/>
+                                    <ItemsControl ItemsSource="{Binding AiInts}" ItemTemplate="{StaticResource AnalogTemplate}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="2"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                    <TextBlock Text="{Binding SignedGroup}" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,4"
+                                               Visibility="{Binding ShowModbus, Converter={StaticResource BoolVis}}"/>
+                                    <ItemsControl ItemsSource="{Binding AiSigned}" ItemTemplate="{StaticResource AnalogTemplate}"
+                                                  Visibility="{Binding ShowModbus, Converter={StaticResource BoolVis}}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="2"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                    <TextBlock Text="{Binding FloatGroup}" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,4"/>
+                                    <ItemsControl ItemsSource="{Binding AiFloats}" ItemTemplate="{StaticResource AnalogTemplate}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="2"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" Style="{StaticResource Card}">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="{Binding AoTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,0,0,8"/>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding IntGroup}" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4"/>
+                                    <ItemsControl ItemsSource="{Binding AoInts}" ItemTemplate="{StaticResource AnalogTemplate}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="2"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                    <TextBlock Text="{Binding SignedGroup}" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,4"
+                                               Visibility="{Binding ShowModbus, Converter={StaticResource BoolVis}}"/>
+                                    <ItemsControl ItemsSource="{Binding AoSigned}" ItemTemplate="{StaticResource AnalogTemplate}"
+                                                  Visibility="{Binding ShowModbus, Converter={StaticResource BoolVis}}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="2"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                    <TextBlock Text="{Binding FloatGroup}" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,4"/>
+                                    <ItemsControl ItemsSource="{Binding AoFloats}" ItemTemplate="{StaticResource AnalogTemplate}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="2"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

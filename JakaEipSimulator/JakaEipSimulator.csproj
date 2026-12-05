@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>JakaEipSimulator</RootNamespace>
+    <AssemblyName>JakaEipSimulator</AssemblyName>
+    <Version>1.0.0</Version>
+    <Description>JAKA Cab V3 总线模拟器，EtherNet/IP 与 Modbus TCP，写 DI/AI、读 DO/AO。</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 没选过文件时用这份。单文件发布也打进 exe，不依赖旁边再放一个 eds。 -->
+    <EmbeddedResource Include="..\JAKA_CAB.eds">
+      <LogicalName>JakaEipSimulator.JAKA_CAB.eds</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+</Project>
