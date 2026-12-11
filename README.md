@@ -18,6 +18,10 @@ Windows 上的节卡控制柜模拟器。电脑充当 PLC：写 DI / AI，读 DO / AO。界面可以在中
 
 写入会发给机器人，设备可能动作。先在安全状态下确认地址，再打开某一路。
 
+### 直接下载
+
+Windows 64 位可以直接用，不必安装 .NET。打开 [Releases](https://github.com/KnowledgeCross/KC-Jaka-EtherNetIP-Modbus-Simulator/releases/latest)，下载 `JakaEipSimulator.exe`，双击运行。
+
 ### 环境
 
 - Windows 64 位
@@ -90,6 +94,10 @@ Windows 上の JAKA 制御盤シミュレータです。PC が PLC の役割を持ち、DI / AI を書き
 | Modbus TCP スレーブ | スレーブ。この PC で待受します | マスタ。制御盤から接続します |
 
 書き込みはロボットへ送られ、装置が動作する可能性があります。安全な状態でアドレスを確認してから、点をオンにしてください。
+
+### ダウンロード
+
+Windows 64 ビットなら、.NET を入れずに使えます。[Releases](https://github.com/KnowledgeCross/KC-Jaka-EtherNetIP-Modbus-Simulator/releases/latest) から `JakaEipSimulator.exe` をダウンロードし、ダブルクリックで起動します。
 
 ### 環境
 
